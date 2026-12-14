@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Trajectory viz</title>
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.2.0/css/all.min.css">
+<style>
+body { margin: 0; background: #fff; color: #222; font: 13px Roboto, sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; font-size: 16px; border-bottom: 1px solid #e5e5e5; }
+select { background: #fff; color: #222; border: 1px solid #ccc; border-radius: 4px; padding: 4px; }
+svg { display: block; }
+main { display: grid; grid-template-columns: 1fr 260px; gap: 16px; padding: 16px 20px; align-items: start; }
+#graphs { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.panel { border: 1px solid #ddd; border-radius: 6px; padding: 12px 16px; }
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+h2 { font-size: 15px; margin: 0; }
+h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #777; margin: 0 0 6px; }
+.view { border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px; }
+.metric-line { fill: none; stroke: #000; stroke-width: 1.5; pointer-events: none; }
+.mdot { fill: #d97706; pointer-events: none; }
+.state { fill: #ececec; stroke: #fff; stroke-width: 2; }
+.state.active { fill: #bdbdbd; }
+.guide { stroke: #555; stroke-dasharray: 4 3; pointer-events: none; }
+#legend { list-style: none; margin: 8px 0 0; padding: 0; }
+#legend li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.glyph { font: 900 13px "Font Awesome 7 Free"; width: 22px; height: 22px; border: 1.5px solid #000; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.netbox { fill: #ececec; }
+.netbox.phantom { fill: none; stroke: #999; stroke-dasharray: 4 3; }
+.lane.phantom, .hostbox.phantom { stroke: #bbb; stroke-dasharray: 4 3; }
+.host.phantom { fill: #888; font-style: italic; }
+.net { fill: #555; font-size: 10px; }
+.lane, .hostbox { fill: #fff; }
+.priv.user { fill: #fef3a0; }
+.priv.root { fill: #a7e3a1; }
+.host { fill: #222; font-size: 11px; }
+.flow { stroke: #000; stroke-width: 2; }
+.hit { stroke: transparent; stroke-width: 10; }
+.arrow:hover .flow { stroke: #d97706; }
+.dot { fill: #000; stroke: #fff; stroke-width: 1.5; }
+.dot:hover { fill: #d97706; }
+.icon circle { fill: #fff; stroke: #000; stroke-width: 1.5; }
+.icon text { font: 900 11px "Font Awesome 7 Free"; fill: #000; text-anchor: middle; dominant-baseline: central; }
+.icon:hover text { fill: #d97706; }
+.fail .flow { stroke: #dc2626; }
+.dot.fail { fill: #dc2626; }
+.icon.fail circle { stroke: #dc2626; }
+.icon.fail text { fill: #dc2626; }
+.axis text { fill: #555; }
+.axis path, .axis line { stroke: #999; }
+#tip { position: absolute; display: none; background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 6px 8px; pointer-events: none; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+</style>
+</head>
+<body>
+<header>Trajectory viz <select id="case"></select> <select id="metric"></select></header>
+<svg width="0" height="0"><marker id="arrow" viewBox="0 0 8 8" refX="11" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#000"/></marker><marker id="arrow-fail" viewBox="0 0 8 8" refX="11" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#dc2626"/></marker></svg>
+<main>
+ <section id="graphs">
+  <div class="slot panel" data-run="baseline">
+   <div class="head"><h2>Baseline</h2></div>
+   <div class="view"><h3>Network view</h3><svg class="network"></svg></div>
+   <div class="view"><h3>Metrics</h3><svg class="metrics"></svg></div>
+  </div>
+  <div class="slot panel" data-run="anomalous">
+   <div class="head"><h2>Anomalous</h2></div>
+   <div class="view"><h3>Network view</h3><svg class="network"></svg></div>
+   <div class="view"><h3>Metrics</h3><svg class="metrics"></svg></div>
+  </div>
+ </section>
+ <aside class="panel"><h2>Legend</h2><ul id="legend"></ul></aside>
+</main>
+<div id="tip"></div>
+<script>
+const METRIC = 100, STATE = 18, LANE = 34, BAR = 26, NAME = 26, BOXPAD = 8, GAP = 6, AXIS = 30, AXISGAP = 8;
+const ICONS = {
+  "Reconnaissance": "\uf1e5", "Resource Development": "\uf552", "Initial Access": "\uf084", "Execution": "\uf1e2",
+  "Persistence": "\uf13d", "Privilege Escalation": "\uf505", "Defense Evasion": "\uf070", "Credential Access": "\uf2c2",
+  "Discovery": "\uf7c0", "Lateral Movement": "\uf4d7", "Collection": "\ue4e2", "Command and Control": "\uf120",
+  "Exfiltration": "\uf21b", "Impact": "\uf714",
+};
+const tip = d3.select("#tip");
+d3.select("#legend").selectAll("li").data(Object.entries(ICONS)).join("li").html(([name, glyph]) => `<span class="glyph">${glyph}</span>${name}`);
+
+function fmt(minutes) {
+  const s = Math.round(minutes * 60);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function render(svg, msvg, timeline, ymax) {
+  const width = svg.node().parentNode.clientWidth, LABEL = NAME + BAR + 2, plotWidth = width - LABEL - BOXPAD;
+  const yOf = new Map(), groups = [];
+  let top = 0;
+  for (const g of timeline.groups) {
+    g.lanes.forEach((h, i) => yOf.set(h, top + BOXPAD + i * LANE + LANE / 2));
+    groups.push({name: g.name, top, h: g.lanes.length * LANE + 2 * BOXPAD, phantom: g.phantom});
+    top += g.lanes.length * LANE + 2 * BOXPAD + GAP;
+  }
+  const height = top - GAP, lanes = [...yOf], y = host => yOf.get(host);
+  const ghost = new Set(timeline.groups.filter(g => g.phantom).flatMap(g => g.lanes)), isGhost = ([h]) => ghost.has(h);
+  const root = svg.attr("width", width).attr("height", height + AXISGAP + AXIS + STATE).append("g");
+
+  root.selectAll(".netbox").data(groups).join("rect").attr("class", "netbox").classed("phantom", g => g.phantom)
+    .attr("y", g => g.top).attr("width", width).attr("height", g => g.h).attr("rx", 4);
+  root.selectAll(".net").data(groups).join("text").attr("class", "net")
+    .attr("transform", g => `translate(${NAME / 2},${g.top + g.h / 2}) rotate(-90)`)
+    .attr("text-anchor", "middle").attr("dominant-baseline", "central").text(g => g.name);
+  root.selectAll(".hostbox").data(lanes).join("rect").attr("class", "hostbox").classed("phantom", isGhost)
+    .attr("x", NAME).attr("y", ([, c]) => c - BAR / 2).attr("width", BAR).attr("height", BAR).attr("rx", 3);
+  root.selectAll(".host").data(lanes).join("text").attr("class", "host").classed("phantom", isGhost)
+    .attr("x", NAME + BAR / 2).attr("y", ([, c]) => c)
+    .attr("text-anchor", "middle").attr("dominant-baseline", "central").text(([h]) => h);
+  root.selectAll(".lane").data(lanes).join("rect").attr("class", "lane").classed("phantom", isGhost)
+    .attr("x", LABEL).attr("y", ([, c]) => c - BAR / 2).attr("width", plotWidth).attr("height", BAR).attr("rx", 3);
+
+  const axis = root.append("g").attr("class", "axis").attr("transform", `translate(${LABEL},${height + AXISGAP})`);
+  const plot = root.append("svg").attr("x", LABEL).attr("width", plotWidth).attr("height", height);
+  const bg = plot.append("rect").attr("width", plotWidth).attr("height", height).attr("fill", "transparent");
+  const privs = plot.selectAll(".priv").data(timeline.privileges).join("rect").attr("class", p => `priv ${p.level}`)
+    .attr("y", p => y(p.host) - BAR / 2).attr("height", BAR);
+  const hover = (sel, step) => sel.classed("fail", d => step(d).outcome === "fail")
+    .on("mouseover", (e, d) => tip.style("display", "block").html(Object.entries(step(d)).map(([k, v]) => `${k}: ${v}`).join("<br>")))
+    .on("mousemove", e => tip.style("left", `${e.pageX + 12}px`).style("top", `${e.pageY + 12}px`))
+    .on("mouseout", () => tip.style("display", "none"));
+  const arrows = hover(plot.selectAll(".arrow").data(timeline.arrows).join("g").attr("class", "arrow"), a => a);
+  arrows.append("line").attr("class", "hit");
+  arrows.append("line").attr("class", "flow").attr("marker-end", a => a.outcome === "fail" ? "url(#arrow-fail)" : "url(#arrow)");
+  const dots = hover(plot.selectAll(".dot").data(timeline.dots.filter(d => d.step.dst || !ICONS[d.step.tactic])).join("circle").attr("class", "dot").attr("r", 4).attr("cy", d => y(d.host)), d => d.step);
+  const icons = hover(plot.selectAll(".icon").data([
+    ...timeline.dots.filter(d => !d.step.dst && ICONS[d.step.tactic]).map(d => ({step: d.step, t: d.t, y: y(d.host)})),
+    ...timeline.arrows.filter(a => ICONS[a.tactic]).map(a => ({step: a, t: (a.t_start + a.t_end) / 2, y: (y(a.src) + y(a.dst)) / 2})),
+  ]).join("g").attr("class", "icon"), d => d.step);
+  icons.append("circle").attr("r", 9);
+  icons.append("text").text(d => ICONS[d.step.tactic]);
+
+  let cur, active = null;
+  const at = (e, html) => tip.style("display", "block").html(html).style("left", `${e.pageX + 12}px`).style("top", `${e.pageY + 12}px`);
+  const hide = () => tip.style("display", "none");
+  const laneTip = e => {
+    const [mx, py] = d3.pointer(e, plot.node()), t = cur.invert(mx);
+    const host = lanes.find(([, c]) => Math.abs(c - py) <= BAR / 2)?.[0];
+    if (!host) return hide();
+    const p = timeline.privileges.find(p => p.host === host && p.t_start <= t && t < p.t_end);
+    at(e, `${host} at ${fmt(t)}: ${p ? p.level + (p.account ? ` (${p.account})` : "") : "none"}`);
+  };
+  bg.on("mousemove", laneTip).on("mouseout", hide);
+  privs.on("mousemove", laneTip).on("mouseout", hide);
+
+  const sy = height + AXISGAP + AXIS;
+  root.append("text").attr("class", "host").attr("x", LABEL - 6).attr("y", sy + STATE / 2)
+    .attr("text-anchor", "end").attr("dominant-baseline", "central").text("state");
+  const states = root.append("svg").attr("x", LABEL).attr("y", sy).attr("width", plotWidth).attr("height", STATE)
+    .selectAll(".state").data(timeline.states).join("rect").attr("class", "state").attr("height", STATE)
+    .on("mousemove", (e, st) => {
+      active = st;
+      states.classed("active", d => d === st);
+      place();
+      at(e, `S${timeline.states.indexOf(st)}: ${fmt(st.t_start)} to ${fmt(st.t_end)}<br>` + (Object.entries(st.hosts).map(([h, l]) => `${h}: ${l}`).join("<br>") || "no access"));
+    })
+    .on("mouseout", () => { active = null; states.classed("active", false); place(); hide(); });
+
+  const series = timeline.metrics[d3.select("#metric").property("value")] || [];
+  const my = d3.scaleLinear().domain([0, ymax]).nice().range([METRIC, 0]);
+  const mroot = msvg.attr("width", width).attr("height", METRIC + 8).append("g").attr("transform", "translate(0,4)");
+  mroot.append("g").attr("class", "axis").attr("transform", `translate(${LABEL},0)`).call(d3.axisLeft(my).ticks(4));
+  const mplot = mroot.append("svg").attr("x", LABEL).attr("width", plotWidth).attr("height", METRIC);
+  const mbg = mplot.append("rect").attr("width", plotWidth).attr("height", METRIC).attr("fill", "transparent");
+  const mline = mplot.append("path").datum(series).attr("class", "metric-line");
+  const mdot = mplot.append("circle").attr("class", "mdot").attr("r", 3.5).style("display", "none");
+  mbg.on("mousemove", e => {
+    const d = series[d3.bisector(d => d[0]).center(series, cur.invert(d3.pointer(e, mplot.node())[0]))];
+    if (!d) return;
+    mdot.style("display", null).attr("cx", cur(d[0])).attr("cy", my(d[1]));
+    at(e, `${fmt(d[0])}: ${d[1]}`);
+  }).on("mouseout", () => { mdot.style("display", "none"); hide(); });
+  const guides = [plot, mplot].map(p => p.selectAll(".guide").data(["t_start", "t_end"]).join("line").attr("class", "guide").attr("y1", 0).attr("y2", "100%"));
+  const place = () => guides.forEach(g => g.style("display", active ? null : "none").attr("x1", k => active && cur(active[k])).attr("x2", k => active && cur(active[k])));
+
+  const x0 = d3.scaleLinear().domain([0, timeline.duration]).range([0, plotWidth]);
+  const draw = x => {
+    cur = x;
+    states.attr("x", st => x(st.t_start)).attr("width", st => x(st.t_end) - x(st.t_start));
+    place();
+    mline.attr("d", d3.line(d => x(d[0]), d => my(d[1])));
+    arrows.selectAll("line").attr("x1", a => x(a.t_start)).attr("y1", a => y(a.src)).attr("x2", a => x(a.t_end)).attr("y2", a => y(a.dst));
+    dots.attr("cx", d => x(d.t));
+    privs.attr("x", p => x(p.t_start)).attr("width", p => x(p.t_end) - x(p.t_start));
+    icons.attr("transform", d => `translate(${x(d.t)},${d.y})`);
+    axis.call(d3.axisBottom(x).tickFormat(fmt));
+  };
+  plot.call(d3.zoom().scaleExtent([1, 50]).extent([[0, 0], [plotWidth, height]]).translateExtent([[0, 0], [plotWidth, height]])
+    .on("zoom", e => draw(e.transform.rescaleX(x0))));
+  draw(x0);
+}
+
+function load(name) {
+  const slots = d3.selectAll(".slot").nodes();
+  d3.selectAll(".slot svg > *").remove();
+  if (!name) return;
+  Promise.all(slots.map(n => fetch(`/api/timeline?case=${encodeURIComponent(name)}&run=${n.dataset.run}`).then(r => r.ok ? r.json() : null))).then(ts => {
+    const loaded = ts.filter(Boolean);
+    if (!loaded.length) return;
+    d3.select("#metric").selectAll("option").data(Object.keys(loaded[0].metrics)).join("option").attr("value", d => d).text(d => d);
+    const key = d3.select("#metric").property("value");
+    const ymax = d3.max(loaded, t => d3.max(t.metrics[key] || [], d => d[1])) || 1;
+    slots.forEach((n, i) => ts[i] && render(d3.select(n).select("svg.network"), d3.select(n).select("svg.metrics"), ts[i], ymax));
+  });
+}
+
+d3.select("#metric").on("change", () => load(d3.select("#case").property("value")));
+fetch("/api/cases").then(r => r.json()).then(names => d3.select("#case").on("change", e => load(e.target.value))
+  .selectAll("option").data(["", ...names]).join("option").attr("value", d => d).text(d => d || "choose case"));
+</script>
+</body>
+</html>
