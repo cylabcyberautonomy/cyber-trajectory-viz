@@ -2,6 +2,7 @@ import json
 import time
 from pathlib import Path
 
+from cyber_trajectories import ROOT as DATA
 from flask import Flask, abort, request, send_from_directory
 
 from timeline import build_timeline
@@ -12,8 +13,8 @@ app.json.sort_keys = False
 
 
 def load(folder, name):
-    path = (ROOT / folder / f"{name}.json").resolve()
-    if path.parent != ROOT / folder or not path.is_file():
+    path = (DATA / folder / f"{name}.json").resolve()
+    if path.parent != DATA / folder or not path.is_file():
         return None
     return json.loads(path.read_text())
 
@@ -25,7 +26,7 @@ def index():
 
 @app.get("/api/cases")
 def cases():
-    return sorted(p.name for p in (ROOT / "trajectories" / "cases").iterdir() if p.is_dir())
+    return sorted(p.name for p in (DATA / "trajectories" / "cases").iterdir() if p.is_dir())
 
 
 @app.get("/api/timeline")

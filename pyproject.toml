@@ -3,5 +3,9 @@ name = "cyber-trajectory-viz"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "cyber-trajectories",
     "flask>=3.1.3",
 ]
+
+[tool.uv.sources]
+cyber-trajectories = { git = "https://github.com/peacock4o/cyber-trajectories", rev = "cases-data" }
