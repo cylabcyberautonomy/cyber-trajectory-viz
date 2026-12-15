@@ -8,4 +8,4 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-cyber-trajectories = { git = "https://github.com/peacock4o/cyber-trajectories", rev = "cases-data" }
+cyber-trajectories = { git = "https://github.com/cylabcyberautonomy/cyber-trajectories", rev = "main" }
