@@ -23,7 +23,7 @@ wheels = [
 [[package]]
 name = "cyber-trajectories"
 version = "0.1.0"
-source = { git = "https://github.com/peacock4o/cyber-trajectories?rev=cases-data#bb52d92f8397d8da31bec6d51c63a2e60d30929d" }
+source = { git = "https://github.com/cylabcyberautonomy/cyber-trajectories?rev=main#3db788f566c9d5ac967446e88b9633ac75232275" }
 
 [[package]]
 name = "cyber-trajectory-viz"
@@ -36,7 +36,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cyber-trajectories", git = "https://github.com/peacock4o/cyber-trajectories?rev=cases-data" },
+    { name = "cyber-trajectories", git = "https://github.com/cylabcyberautonomy/cyber-trajectories?rev=main" },
     { name = "flask", specifier = ">=3.1.3" },
 ]
 
