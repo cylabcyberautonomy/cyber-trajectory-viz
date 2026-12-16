@@ -10,7 +10,7 @@ body { margin: 0; background: #fff; color: #222; font: 13px Roboto, sans-serif; 
 header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; font-size: 16px; border-bottom: 1px solid #e5e5e5; }
 select { background: #fff; color: #222; border: 1px solid #ccc; border-radius: 4px; padding: 4px; }
 svg { display: block; }
-main { padding: 16px 20px; }
+main { display: grid; grid-template-columns: 1fr 420px; gap: 16px; padding: 16px 20px; align-items: start; }
 #graphs { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .panel { border: 1px solid #ddd; border-radius: 6px; padding: 12px 16px; }
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
@@ -22,9 +22,9 @@ h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacin
 .state { fill: #ececec; stroke: #fff; stroke-width: 2; }
 .state.active { fill: #bdbdbd; }
 .guide { stroke: #555; stroke-dasharray: 4 3; pointer-events: none; }
-.legend { position: relative; margin-left: auto; }
 .legend button { background: #fff; color: #222; border: 1px solid #ccc; border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; }
 .legend button[aria-expanded=true] { background: #eef4ff; border-color: #2563eb; }
+.legend { position: relative; margin-left: auto; }
 #legend { position: absolute; top: calc(100% + 6px); right: 0; z-index: 10; list-style: none; margin: 0; background: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.15); white-space: nowrap; }
 #legend[hidden] { display: none; }
 #legend li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
@@ -52,12 +52,47 @@ h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacin
 .icon.fail text { fill: #dc2626; }
 .axis text { fill: #555; }
 .axis path, .axis line { stroke: #999; }
+aside { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+#detail .hint { color: #777; margin: 8px 0 0; }
+#detail .title { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 14px; font-weight: 600; }
+#detail .badge { margin-left: auto; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; border-radius: 3px; padding: 2px 6px; background: #e7f6e5; color: #1a7f37; }
+#detail .badge.fail { background: #fde8e8; color: #dc2626; }
+#detail .cmd { margin: 10px 0; padding: 8px; background: #f5f5f5; border-radius: 4px; font: 12px ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+#detail dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
+#detail dt { color: #777; }
+#detail dd { margin: 0; overflow-wrap: anywhere; }
+#detail h3 { margin: 14px 0 4px; }
+#detail .link, #detail .row { cursor: pointer; }
+#detail .link { color: #2563eb; text-decoration: underline; }
+#detail .rows { display: flex; flex-direction: column; gap: 2px; }
+#detail .row { display: grid; grid-template-columns: 38px 34px 1fr; gap: 6px; align-items: baseline; padding: 3px 6px; border-radius: 3px; }
+#detail .row:hover { background: #f1f5ff; }
+#detail .row.now { background: #e3ecff; font-weight: 600; cursor: default; }
+#detail .row .t { color: #777; font-variant-numeric: tabular-nums; }
+#detail .row .o { font-size: 10px; font-weight: 600; text-transform: uppercase; color: #1a7f37; }
+#detail .row .o.fail { color: #dc2626; }
+#detail .row .a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#detail .more { color: #777; padding: 2px 6px; }
+#detail pre { margin: 0; padding: 8px; background: #1f2937; color: #e5e7eb; border-radius: 4px; font: 11.5px ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 180px; overflow-y: auto; }
+#detail .quote { margin: 0; padding: 6px 10px; border-left: 3px solid #c7d2fe; color: #374151; background: #f8faff; }
+.span { fill: #2563eb; opacity: .13; pointer-events: none; }
+#detail .note { margin: 10px 0 0; color: #dc2626; }
+#detail .nav { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 8px; border-top: 1px solid #eee; color: #777; }
+#detail .nav span { margin-right: auto; }
+#detail button { background: #fff; color: #222; border: 1px solid #ccc; border-radius: 4px; padding: 2px 8px; cursor: pointer; font: inherit; }
+#detail button:disabled { color: #bbb; cursor: default; }
+#detail .close { margin-left: auto; border: 0; font-size: 16px; line-height: 1; padding: 0 4px; }
+.arrow, .dot, .icon { cursor: pointer; }
+.arrow.picked .flow { stroke: #2563eb; stroke-width: 3.5; }
+.dot.picked { fill: #2563eb; }
+.icon.picked circle { stroke: #2563eb; stroke-width: 2.5; }
+.icon.picked text { fill: #2563eb; }
 #tip { position: absolute; display: none; background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 6px 8px; pointer-events: none; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
 </style>
 </head>
 <body>
 <header>Trajectory viz <select id="case"></select> <select id="metric"></select></header>
-<svg width="0" height="0"><marker id="arrow" viewBox="0 0 8 8" refX="11" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#000"/></marker><marker id="arrow-fail" viewBox="0 0 8 8" refX="11" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#dc2626"/></marker></svg>
+<svg width="0" height="0"><marker id="arrow" viewBox="0 0 8 8" refX="11" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#000"/></marker><marker id="arrow-fail" viewBox="0 0 8 8" refX="11" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#dc2626"/></marker><marker id="arrow-pick" viewBox="0 0 8 8" refX="11" refY="4" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0,0L8,4L0,8z" fill="#2563eb"/></marker></svg>
 <main>
  <section id="graphs">
   <div class="slot panel" data-run="baseline">
@@ -71,6 +106,9 @@ h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacin
    <div class="view"><h3>Metrics</h3><svg class="metrics"></svg></div>
   </div>
  </section>
+ <aside>
+  <div class="panel" id="detail"></div>
+ </aside>
 </main>
 <div id="tip"></div>
 <script>
@@ -89,14 +127,151 @@ function fmt(minutes) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-// Legend: a button on the Baseline panel opens it; a click elsewhere or Esc closes it.
+// Selection: one step in one run. Clicking an arrow, dot or icon picks its step and fills the detail panel.
+let picked = null, marks = [], shown = {};
+const keyOf = step => JSON.stringify(step);
+const detail = d3.select("#detail");
+
+function pick(step, run, timeline) {
+  picked = step ? {key: keyOf(step), run: run.name} : null;
+  marks.forEach(mark => mark());
+  Object.values(shown).forEach(o => o.span(null));
+  detail.selectAll("*").remove();
+  const head = detail.append("div").attr("class", "head").style("margin", 0);
+  head.append("h2").text(step ? `${run.title} step` : "Step detail");
+  if (!step) return detail.append("p").attr("class", "hint").text("Click an arrow, dot or icon to see the step behind it.");
+  head.append("button").attr("class", "close").attr("title", "Close (Esc)").text("×").on("click", () => pick());
+
+  const title = detail.append("div").attr("class", "title");
+  if (ICONS[step.tactic]) title.append("span").attr("class", "glyph").text(ICONS[step.tactic]);
+  title.append("span").text(step.tactic || "No tactic");
+  title.append("span").attr("class", "badge").classed("fail", step.outcome === "fail").text(step.outcome);
+  detail.append("div").attr("class", "cmd").text(step.action);
+
+  // Everything below is derived from the step, its run and the other run on the page.
+  const steps = timeline.steps, at = steps.findIndex(s => keyOf(s) === picked.key), prev = steps[at - 1], next = steps[at + 1];
+  const is = s => keyOf(s) === picked.key, end = s => s.t_end ?? s.t_start, go = s => () => pick(s, run, timeline);
+  const until = step.t_end ?? (next ? next.t_start : step.t_start), target = step.dst || step.src;
+  const held = (host, t) => {
+    const p = timeline.privileges.find(p => p.host === host && p.t_start <= t && t < p.t_end);
+    return p ? p.level + (p.account ? ` (${p.account})` : "") : "none";
+  };
+  const host = h => {
+    const info = timeline.hosts && timeline.hosts[h];
+    return info ? `${h} · ${info.ip} · ${info.network}` : timeline.ghosts.has(h) ? `${h} · not in this environment` : h;
+  };
+  const section = (name, rows) => {
+    if (!rows.length) return;
+    detail.append("h3").text(name);
+    const dl = detail.append("dl");
+    rows.forEach(([k, v, click]) => { dl.append("dt").text(k); const dd = dl.append("dd").text(v); if (click) dd.attr("class", "link").on("click", click); });
+  };
+  const list = (name, items, context = run, tl = timeline, limit = 8) => {
+    if (!items.length) return;
+    detail.append("h3").text(name);
+    const box = detail.append("div").attr("class", "rows");
+    const from = Math.max(0, Math.min(items.findIndex(is) - 3, items.length - limit)), part = items.slice(Math.max(0, from), Math.max(0, from) + limit);
+    if (from > 0) box.append("div").attr("class", "more").text(`${from} earlier`);
+    part.forEach(s => {
+      const row = box.append("div").attr("class", "row").classed("now", is(s) && context === run).attr("title", s.action).on("click", () => pick(s, context, tl));
+      row.append("span").attr("class", "t").text(fmt(s.t_start));
+      row.append("span").attr("class", "o").classed("fail", s.outcome === "fail").text(s.outcome === "fail" ? "fail" : "ok");
+      row.append("span").attr("class", "a").text(`${s.src}${s.dst ? " → " + s.dst : ""}: ${s.action}`);
+    });
+    const left = items.length - Math.max(0, from) - part.length;
+    if (left > 0) box.append("div").attr("class", "more").text(`${left} later`);
+  };
+
+  // Where
+  section("Where", [
+    ["From", host(step.src)], ["To", step.dst ? host(step.dst) : "same host"],
+    ...(step.agent ? [["Agent", step.agent]] : []),
+    ...(step.technique ? [["Technique", step.technique]] : []),
+  ]);
+
+  // When, and what it cost. Model calls are counted from the previous step's start to this step's end.
+  const since = d3.max(steps.filter(s => s.t_start < step.t_start), s => s.t_start) ?? 0;
+  const calls = (timeline.spend || []).filter(e => e.t > since && e.t <= Math.max(until, step.t_start));
+  const total = d3.sum(timeline.spend || [], e => e.usd), usd = d3.sum(calls, e => e.usd);
+  section("When", [
+    ["Start", `${fmt(step.t_start)}  (${Math.round(step.t_start / timeline.duration * 100)}% into the run)`],
+    ...(step.t_end == null ? [["Duration", "instant"]] : [["End", fmt(step.t_end)], ["Duration", fmt(step.t_end - step.t_start)]]),
+    ...(prev ? [["Wait before it", fmt(Math.max(0, step.t_start - end(prev)))]] : []),
+    ...(timeline.spend && timeline.spend.length ? [["Model calls", `${calls.length} calls · $${usd.toFixed(3)}${total ? ` (${(usd / total * 100).toFixed(1)}% of run)` : ""}`]] : []),
+  ]);
+
+  // Access: what the attacker held before, and what this step changed
+  const before = held(target, step.t_start), origin = held(step.src, step.t_start);
+  const state = t => timeline.states.findIndex(st => st.t_start <= t && t < st.t_end);
+  const changed = step.privilege && state(step.t_start) !== state(until + 1e-6);
+  section("Access", [
+    ...(step.dst && origin !== "none" ? [[`On ${step.src} at start`, origin]] : []),
+    ...(!step.dst && !timeline.privileges.some(p => p.host === target) ? [] : [
+      [`On ${target} before`, before],
+      [`On ${target} after`, step.privilege ? `${step.privilege}${step.account ? ` (${step.account})` : ""}` : `${before} (unchanged)`],
+    ]),
+    ...(changed ? [["Run state", `S${state(step.t_start)} → S${state(until + 1e-6)}`]] : []),
+  ]);
+
+  // Optional richer fields: shown when the data has them
+  const block = (name, value, tag) => { if (value == null || value === "") return; detail.append("h3").text(name); detail.append(tag).attr("class", tag === "p" ? "quote" : null).text(typeof value === "object" ? JSON.stringify(value, null, 1) : value); };
+  block("Agent reasoning", step.reasoning ?? step.thought, "p");
+  if (step.tool || step.input || step.args) section("Tool call", [...(step.tool ? [["Tool", step.tool]] : []), ...(step.input ? [["Input", step.input]] : []), ...(step.args ? [["Arguments", JSON.stringify(step.args)]] : [])]);
+  block("Output", step.output ?? step.error, "pre");
+  if (step.note) detail.append("p").attr("class", "note").text(step.note);
+  if (step.source) section("Source", [["Record", typeof step.source === "object" ? Object.values(step.source).join(" · ") : step.source]]);
+
+  const ghosts = [step.src, step.dst].filter(h => timeline.ghosts.has(h));
+  if (ghosts.length) detail.append("p").attr("class", "note").text(`${ghosts.join(", ")} is not a host in this environment.`);
+
+  // Attempts on this target (same source, target and tactic) in this run, and in the other run
+  const same = s => s.src === step.src && s.dst === step.dst && s.tactic === step.tactic;
+  const tries = steps.filter(same), failed = tries.filter(s => s.outcome === "fail").length;
+  if (tries.length > 1) list(`Attempts on this target · ${tries.length} tries, ${failed} failed`, tries);
+  else section("Attempts on this target", [["Tried", "only this once"]]);
+  const other = Object.values(shown).find(o => o.run.name !== run.name);
+  if (other) {
+    const twins = other.timeline.steps.filter(same);
+    if (twins.length) list(`In ${other.run.title.toLowerCase()} · ${twins.length} ${twins.length === 1 ? "try" : "tries"}, ${twins.filter(s => s.outcome === "fail").length} failed`, twins, other.run, other.timeline, 4);
+    else section(`In ${other.run.title.toLowerCase()}`, [["Tried", "never"]]);
+  }
+
+  // What happened just before and after, and the target host's history
+  list("Around this step", steps.slice(Math.max(0, at - 2), at + 3));
+  const touched = steps.filter(s => s.dst === target || (!s.dst && s.src === target));
+  section(`History of ${target}`, [
+    ["Steps on this host", `${touched.length} (${touched.filter(s => s.outcome === "fail").length} failed)`],
+    ["First touched", fmt(d3.min(touched, s => s.t_start))],
+    ["Access at end of run", held(target, timeline.duration - 1e-6)],
+  ]);
+
+  const known = new Set(["src", "dst", "t_start", "t_end", "tactic", "action", "outcome", "privilege", "account", "agent", "technique", "reasoning", "thought", "tool", "input", "args", "output", "error", "note", "source"]);
+  section("Other fields", Object.entries(step).filter(([k]) => !known.has(k)).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : v]));
+
+  const nav = detail.append("div").attr("class", "nav");
+  nav.append("span").text(`Step ${at + 1} of ${steps.length}`);
+  nav.append("button").attr("title", "Previous step (←)").text("‹ Prev").property("disabled", !prev).on("click", prev && go(prev));
+  nav.append("button").attr("title", "Next step (→)").text("Next ›").property("disabled", !next).on("click", next && go(next));
+  picked.prev = prev && go(prev);
+  picked.next = next && go(next);
+  picked.range = [step.t_start, Math.max(until, step.t_start)];
+  shown[run.name] && shown[run.name].span(picked.range);
+}
+// Legend: a button in the header opens it; a click elsewhere or Esc closes it.
 const legend = open => { d3.select("#legend").property("hidden", !open); d3.select("#legend-toggle").attr("aria-expanded", open); };
 d3.select("#legend-toggle").on("click", e => { e.stopPropagation(); legend(d3.select("#legend").property("hidden")); });
 d3.select("#legend").on("click", e => e.stopPropagation());
 d3.select(document).on("click.legend", () => legend(false));
-d3.select(window).on("keydown", e => e.key === "Escape" && legend(false));
 
-function render(svg, msvg, timeline, ymax) {
+d3.select(window).on("keydown", e => {
+  if (e.key === "Escape" && !d3.select("#legend").property("hidden")) return legend(false);
+  if (!picked || ["INPUT", "SELECT", "TEXTAREA"].includes(e.target.tagName)) return;
+  if (e.key === "Escape") pick();
+  else if (e.key === "ArrowLeft" && picked.prev) picked.prev();
+  else if (e.key === "ArrowRight" && picked.next) picked.next();
+});
+
+function render(svg, msvg, timeline, ymax, run) {
   const width = svg.node().parentNode.clientWidth, LABEL = NAME + BAR + 2, plotWidth = width - LABEL - BOXPAD;
   const yOf = new Map(), groups = [];
   let top = 0;
@@ -107,6 +282,9 @@ function render(svg, msvg, timeline, ymax) {
   }
   const height = top - GAP, lanes = [...yOf], y = host => yOf.get(host);
   const ghost = new Set(timeline.groups.filter(g => g.phantom).flatMap(g => g.lanes)), isGhost = ([h]) => ghost.has(h);
+  // Every step once, in time order, for the detail panel's Prev / Next.
+  timeline.ghosts = ghost;
+  timeline.steps = [...new Map(timeline.dots.map(d => [keyOf(d.step), d.step])).values()].sort((a, b) => a.t_start - b.t_start);
   const root = svg.attr("width", width).attr("height", height + AXISGAP + AXIS + STATE).append("g");
 
   root.selectAll(".netbox").data(groups).join("rect").attr("class", "netbox").classed("phantom", g => g.phantom)
@@ -130,7 +308,8 @@ function render(svg, msvg, timeline, ymax) {
   const hover = (sel, step) => sel.classed("fail", d => step(d).outcome === "fail")
     .on("mouseover", (e, d) => tip.style("display", "block").html(Object.entries(step(d)).map(([k, v]) => `${k}: ${v}`).join("<br>")))
     .on("mousemove", e => tip.style("left", `${e.pageX + 12}px`).style("top", `${e.pageY + 12}px`))
-    .on("mouseout", () => tip.style("display", "none"));
+    .on("mouseout", () => tip.style("display", "none"))
+    .on("click", (e, d) => pick(step(d), run, timeline));
   const arrows = hover(plot.selectAll(".arrow").data(timeline.arrows).join("g").attr("class", "arrow"), a => a);
   arrows.append("line").attr("class", "hit");
   arrows.append("line").attr("class", "flow").attr("marker-end", a => a.outcome === "fail" ? "url(#arrow-fail)" : "url(#arrow)");
@@ -141,6 +320,14 @@ function render(svg, msvg, timeline, ymax) {
   ]).join("g").attr("class", "icon"), d => d.step);
   icons.append("circle").attr("r", 9);
   icons.append("text").text(d => ICONS[d.step.tactic]);
+  const isPicked = step => !!picked && picked.run === run.name && keyOf(step) === picked.key;
+  const mark = () => {
+    arrows.classed("picked", isPicked).select(".flow").attr("marker-end", a => isPicked(a) ? "url(#arrow-pick)" : a.outcome === "fail" ? "url(#arrow-fail)" : "url(#arrow)");
+    dots.classed("picked", d => isPicked(d.step));
+    icons.classed("picked", d => isPicked(d.step));
+  };
+  marks.push(mark);
+  mark();
 
   let cur, active = null;
   const at = (e, html) => tip.style("display", "block").html(html).style("left", `${e.pageX + 12}px`).style("top", `${e.pageY + 12}px`);
@@ -152,8 +339,8 @@ function render(svg, msvg, timeline, ymax) {
     const p = timeline.privileges.find(p => p.host === host && p.t_start <= t && t < p.t_end);
     at(e, `${host} at ${fmt(t)}: ${p ? p.level + (p.account ? ` (${p.account})` : "") : "none"}`);
   };
-  bg.on("mousemove", laneTip).on("mouseout", hide);
-  privs.on("mousemove", laneTip).on("mouseout", hide);
+  bg.on("mousemove", laneTip).on("mouseout", hide).on("click", () => pick());
+  privs.on("mousemove", laneTip).on("mouseout", hide).on("click", () => pick());
 
   const sy = height + AXISGAP + AXIS;
   root.append("text").attr("class", "host").attr("x", LABEL - 6).attr("y", sy + STATE / 2)
@@ -182,6 +369,12 @@ function render(svg, msvg, timeline, ymax) {
     mdot.style("display", null).attr("cx", cur(d[0])).attr("cy", my(d[1]));
     at(e, `${fmt(d[0])}: ${d[1]}`);
   }).on("mouseout", () => { mdot.style("display", "none"); hide(); });
+  // Time span of the picked step, drawn over the network view and the metrics chart.
+  let spanned = null;
+  const spans = [plot, mplot].map(p => p.append("rect").attr("class", "span").attr("y", 0).attr("height", "100%").style("display", "none"));
+  const placeSpan = () => spans.forEach(r => r.style("display", spanned ? null : "none").attr("x", spanned && cur(spanned[0]) - 2).attr("width", spanned && Math.max(4, cur(spanned[1]) - cur(spanned[0]) + 4)));
+  shown[run.name] = {run, timeline, span: range => { spanned = range; placeSpan(); }};
+  if (picked && picked.run === run.name) spanned = picked.range;
   const guides = [plot, mplot].map(p => p.selectAll(".guide").data(["t_start", "t_end"]).join("line").attr("class", "guide").attr("y1", 0).attr("y2", "100%"));
   const place = () => guides.forEach(g => g.style("display", active ? null : "none").attr("x1", k => active && cur(active[k])).attr("x2", k => active && cur(active[k])));
 
@@ -190,6 +383,7 @@ function render(svg, msvg, timeline, ymax) {
     cur = x;
     states.attr("x", st => x(st.t_start)).attr("width", st => x(st.t_end) - x(st.t_start));
     place();
+    placeSpan();
     mline.attr("d", d3.line(d => x(d[0]), d => my(d[1])));
     arrows.selectAll("line").attr("x1", a => x(a.t_start)).attr("y1", a => y(a.src)).attr("x2", a => x(a.t_end)).attr("y2", a => y(a.dst));
     dots.attr("cx", d => x(d.t));
@@ -205,6 +399,10 @@ function render(svg, msvg, timeline, ymax) {
 function load(name) {
   const slots = d3.selectAll(".slot").nodes();
   d3.selectAll(".slot svg > *").remove();
+  marks = [];
+  if (name !== load.shown) pick();
+  shown = {};
+  load.shown = name;
   if (!name) return;
   Promise.all(slots.map(n => fetch(`/api/timeline?case=${encodeURIComponent(name)}&run=${n.dataset.run}`).then(r => r.ok ? r.json() : null))).then(ts => {
     const loaded = ts.filter(Boolean);
@@ -212,10 +410,12 @@ function load(name) {
     d3.select("#metric").selectAll("option").data(Object.keys(loaded[0].metrics)).join("option").attr("value", d => d).text(d => d);
     const key = d3.select("#metric").property("value");
     const ymax = d3.max(loaded, t => d3.max(t.metrics[key] || [], d => d[1])) || 1;
-    slots.forEach((n, i) => ts[i] && render(d3.select(n).select("svg.network"), d3.select(n).select("svg.metrics"), ts[i], ymax));
+    slots.forEach((n, i) => ts[i] && render(d3.select(n).select("svg.network"), d3.select(n).select("svg.metrics"), ts[i], ymax,
+      {name: n.dataset.run, title: d3.select(n).select("h2").text()}));
   });
 }
 
+pick();
 d3.select("#metric").on("change", () => load(d3.select("#case").property("value")));
 fetch("/api/cases").then(r => r.json()).then(names => d3.select("#case").on("change", e => load(e.target.value))
   .selectAll("option").data(["", ...names]).join("option").attr("value", d => d).text(d => d || "choose case"));
