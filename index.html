@@ -16,7 +16,7 @@ main { display: grid; grid-template-columns: 1fr 420px; gap: 16px; padding: 16px
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 h2 { font-size: 15px; margin: 0; }
 h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #777; margin: 0 0 6px; }
-.view { border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px; }
+.view { border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px; overflow: hidden; }
 .metric-line { fill: none; stroke: #000; stroke-width: 1.5; pointer-events: none; }
 .mdot { fill: #d97706; pointer-events: none; }
 .state { fill: #ececec; stroke: #fff; stroke-width: 2; }
@@ -34,6 +34,8 @@ h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacin
 .lane.phantom, .hostbox.phantom { stroke: #bbb; stroke-dasharray: 4 3; }
 .host.phantom { fill: #888; font-style: italic; }
 .net { fill: #555; font-size: 10px; }
+.net.foldable, .hostbox.folded, .host.folded { cursor: pointer; }
+.net.foldable:hover { fill: #000; font-weight: 600; }
 .lane, .hostbox { fill: #fff; }
 .priv.user { fill: #fef3a0; }
 .priv.root { fill: #a7e3a1; }
@@ -87,6 +89,7 @@ aside { display: flex; flex-direction: column; gap: 16px; position: sticky; top:
 .dot.picked { fill: #2563eb; }
 .icon.picked circle { stroke: #2563eb; stroke-width: 2.5; }
 .icon.picked text { fill: #2563eb; }
+@media (max-width: 1100px) { main { grid-template-columns: 1fr; } aside { position: static; max-height: none; } }
 #tip { position: absolute; display: none; background: #fff; border: 1px solid #ccc; border-radius: 4px; padding: 6px 8px; pointer-events: none; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
 </style>
 </head>
@@ -112,7 +115,7 @@ aside { display: flex; flex-direction: column; gap: 16px; position: sticky; top:
 </main>
 <div id="tip"></div>
 <script>
-const METRIC = 100, STATE = 18, LANE = 34, BAR = 26, NAME = 26, BOXPAD = 8, GAP = 6, AXIS = 30, AXISGAP = 8;
+const FOLD_OVER = 16, METRIC = 100, STATE = 18, LANE = 34, BAR = 26, NAME = 26, BOXPAD = 8, GAP = 6, AXIS = 30, AXISGAP = 8;
 const ICONS = {
   "Reconnaissance": "\uf1e5", "Resource Development": "\uf552", "Initial Access": "\uf084", "Execution": "\uf1e2",
   "Persistence": "\uf13d", "Privilege Escalation": "\uf505", "Defense Evasion": "\uf070", "Credential Access": "\uf2c2",
@@ -272,16 +275,22 @@ d3.select(window).on("keydown", e => {
 });
 
 function render(svg, msvg, timeline, ymax, run) {
-  const width = svg.node().parentNode.clientWidth, LABEL = NAME + BAR + 2, plotWidth = width - LABEL - BOXPAD;
-  const yOf = new Map(), groups = [];
+  // A folded network is drawn as one row that carries all of its hosts; rows are what the lanes are drawn from.
+  const yOf = new Map(), groups = [], rows = [];
   let top = 0;
   for (const g of timeline.groups) {
-    g.lanes.forEach((h, i) => yOf.set(h, top + BOXPAD + i * LANE + LANE / 2));
-    groups.push({name: g.name, top, h: g.lanes.length * LANE + 2 * BOXPAD, phantom: g.phantom});
-    top += g.lanes.length * LANE + 2 * BOXPAD + GAP;
+    const closed = folded.has(g.name), n = closed ? 1 : g.lanes.length, foldable = g.lanes.length > 1;
+    g.lanes.forEach((h, i) => yOf.set(h, top + BOXPAD + (closed ? 0 : i) * LANE + LANE / 2));
+    if (closed) rows.push({label: `${g.name} \u00d7${g.lanes.length}`, c: yOf.get(g.lanes[0]), phantom: g.phantom, hosts: g.lanes, group: g.name});
+    else g.lanes.forEach(h => rows.push({label: h, c: yOf.get(h), phantom: g.phantom, hosts: [h]}));
+    groups.push({name: g.name, top, h: n * LANE + 2 * BOXPAD, phantom: g.phantom, fold: closed, foldable});
+    top += n * LANE + 2 * BOXPAD + GAP;
   }
-  const height = top - GAP, lanes = [...yOf], y = host => yOf.get(host);
-  const ghost = new Set(timeline.groups.filter(g => g.phantom).flatMap(g => g.lanes)), isGhost = ([h]) => ghost.has(h);
+  // The name column is as wide as the longest label needs.
+  const HOST = Math.max(BAR, d3.max(rows, r => r.label.length) * 6.4 + 12);
+  const width = svg.node().parentNode.clientWidth, LABEL = NAME + HOST + 2, plotWidth = width - LABEL - BOXPAD;
+  const height = top - GAP, y = host => yOf.get(host);
+  const ghost = new Set(timeline.groups.filter(g => g.phantom).flatMap(g => g.lanes)), isGhost = r => r.phantom;
   // Every step once, in time order, for the detail panel's Prev / Next.
   timeline.ghosts = ghost;
   timeline.steps = [...new Map(timeline.dots.map(d => [keyOf(d.step), d.step])).values()].sort((a, b) => a.t_start - b.t_start);
@@ -289,21 +298,27 @@ function render(svg, msvg, timeline, ymax, run) {
 
   root.selectAll(".netbox").data(groups).join("rect").attr("class", "netbox").classed("phantom", g => g.phantom)
     .attr("y", g => g.top).attr("width", width).attr("height", g => g.h).attr("rx", 4);
-  root.selectAll(".net").data(groups).join("text").attr("class", "net")
-    .attr("transform", g => `translate(${NAME / 2},${g.top + g.h / 2}) rotate(-90)`)
-    .attr("text-anchor", "middle").attr("dominant-baseline", "central").text(g => g.name);
-  root.selectAll(".hostbox").data(lanes).join("rect").attr("class", "hostbox").classed("phantom", isGhost)
-    .attr("x", NAME).attr("y", ([, c]) => c - BAR / 2).attr("width", BAR).attr("height", BAR).attr("rx", 3);
-  root.selectAll(".host").data(lanes).join("text").attr("class", "host").classed("phantom", isGhost)
-    .attr("x", NAME + BAR / 2).attr("y", ([, c]) => c)
-    .attr("text-anchor", "middle").attr("dominant-baseline", "central").text(([h]) => h);
-  root.selectAll(".lane").data(lanes).join("rect").attr("class", "lane").classed("phantom", isGhost)
-    .attr("x", LABEL).attr("y", ([, c]) => c - BAR / 2).attr("width", plotWidth).attr("height", BAR).attr("rx", 3);
+  // Network name down the side; clicking it folds or unfolds the network (a folded one shows only the arrow).
+  root.selectAll(".net").data(groups).join("text").attr("class", "net").classed("foldable", g => g.foldable)
+    .attr("transform", g => `translate(${NAME / 2},${g.top + g.h / 2})${g.fold ? "" : " rotate(-90)"}`)
+    .attr("text-anchor", "middle").attr("dominant-baseline", "central")
+    .text(g => !g.foldable ? (g.h > g.name.length * 6 ? g.name : "") : g.fold ? "\u25b8" : `\u25be ${g.name}`)
+    .on("click", (e, g) => g.foldable && fold(g.name))
+    .append("title").text(g => !g.foldable ? g.name : g.fold ? `Show the hosts of ${g.name}` : `Fold ${g.name} into one row`);
+  root.selectAll(".hostbox").data(rows).join("rect").attr("class", "hostbox").classed("phantom", isGhost).classed("folded", r => r.group)
+    .attr("x", NAME).attr("y", r => r.c - BAR / 2).attr("width", HOST).attr("height", BAR).attr("rx", 3)
+    .on("click", (e, r) => r.group && fold(r.group));
+  root.selectAll(".host").data(rows).join("text").attr("class", "host").classed("phantom", isGhost).classed("folded", r => r.group)
+    .attr("x", NAME + HOST / 2).attr("y", r => r.c)
+    .attr("text-anchor", "middle").attr("dominant-baseline", "central").text(r => r.label)
+    .on("click", (e, r) => r.group && fold(r.group));
+  root.selectAll(".lane").data(rows).join("rect").attr("class", "lane").classed("phantom", isGhost)
+    .attr("x", LABEL).attr("y", r => r.c - BAR / 2).attr("width", plotWidth).attr("height", BAR).attr("rx", 3);
 
   const axis = root.append("g").attr("class", "axis").attr("transform", `translate(${LABEL},${height + AXISGAP})`);
   const plot = root.append("svg").attr("x", LABEL).attr("width", plotWidth).attr("height", height);
   const bg = plot.append("rect").attr("width", plotWidth).attr("height", height).attr("fill", "transparent");
-  const privs = plot.selectAll(".priv").data(timeline.privileges).join("rect").attr("class", p => `priv ${p.level}`)
+  const privs = plot.selectAll(".priv").data(d3.sort(timeline.privileges, p => p.level === "root")).join("rect").attr("class", p => `priv ${p.level}`)
     .attr("y", p => y(p.host) - BAR / 2).attr("height", BAR);
   const hover = (sel, step) => sel.classed("fail", d => step(d).outcome === "fail")
     .on("mouseover", (e, d) => tip.style("display", "block").html(Object.entries(step(d)).map(([k, v]) => `${k}: ${v}`).join("<br>")))
@@ -334,10 +349,15 @@ function render(svg, msvg, timeline, ymax, run) {
   const hide = () => tip.style("display", "none");
   const laneTip = e => {
     const [mx, py] = d3.pointer(e, plot.node()), t = cur.invert(mx);
-    const host = lanes.find(([, c]) => Math.abs(c - py) <= BAR / 2)?.[0];
-    if (!host) return hide();
-    const p = timeline.privileges.find(p => p.host === host && p.t_start <= t && t < p.t_end);
-    at(e, `${host} at ${fmt(t)}: ${p ? p.level + (p.account ? ` (${p.account})` : "") : "none"}`);
+    const row = rows.find(r => Math.abs(r.c - py) <= BAR / 2);
+    if (!row) return hide();
+    const held = row.hosts.map(h => timeline.privileges.find(p => p.host === h && p.t_start <= t && t < p.t_end)).filter(Boolean);
+    if (row.group) {
+      const roots = held.filter(p => p.level === "root").length;
+      return at(e, `${row.group} (${row.hosts.length} hosts) at ${fmt(t)}: ${held.length ? `access on ${held.length}${roots ? `, root on ${roots}` : ""}` : "no access"}`);
+    }
+    const p = held[0];
+    at(e, `${row.hosts[0]} at ${fmt(t)}: ${p ? p.level + (p.account ? ` (${p.account})` : "") : "none"}`);
   };
   bg.on("mousemove", laneTip).on("mouseout", hide).on("click", () => pick());
   privs.on("mousemove", laneTip).on("mouseout", hide).on("click", () => pick());
@@ -396,27 +416,44 @@ function render(svg, msvg, timeline, ymax, run) {
   draw(x0);
 }
 
+// Networks folded into one row, shared by both runs so that they stay aligned.
+let folded = new Set(), current = null;
+const fold = name => { folded.has(name) ? folded.delete(name) : folded.add(name); paint(); };
+
+function paint() {
+  d3.selectAll(".slot svg.network > *, .slot svg.metrics > *").remove();
+  marks = [];
+  shown = {};
+  if (!current) return;
+  const key = d3.select("#metric").property("value");
+  const ymax = d3.max(current.ts.filter(Boolean), t => d3.max(t.metrics[key] || [], d => d[1])) || 1;
+  current.slots.forEach((n, i) => current.ts[i] && render(d3.select(n).select("svg.network"), d3.select(n).select("svg.metrics"), current.ts[i], ymax,
+    {name: n.dataset.run, title: d3.select(n).select("h2").text()}));
+}
+
 function load(name) {
   const slots = d3.selectAll(".slot").nodes();
-  d3.selectAll(".slot svg > *").remove();
-  marks = [];
-  if (name !== load.shown) pick();
-  shown = {};
-  load.shown = name;
+  current = null;
+  paint();
+  pick();
   if (!name) return;
   Promise.all(slots.map(n => fetch(`/api/timeline?case=${encodeURIComponent(name)}&run=${n.dataset.run}`).then(r => r.ok ? r.json() : null))).then(ts => {
     const loaded = ts.filter(Boolean);
     if (!loaded.length) return;
     d3.select("#metric").selectAll("option").data(Object.keys(loaded[0].metrics)).join("option").attr("value", d => d).text(d => d);
-    const key = d3.select("#metric").property("value");
-    const ymax = d3.max(loaded, t => d3.max(t.metrics[key] || [], d => d[1])) || 1;
-    slots.forEach((n, i) => ts[i] && render(d3.select(n).select("svg.network"), d3.select(n).select("svg.metrics"), ts[i], ymax,
-      {name: n.dataset.run, title: d3.select(n).select("h2").text()}));
+    // A large environment starts with its bigger networks folded, so that both runs fit on the page.
+    const nets = new Map(loaded.flatMap(t => t.groups.filter(g => !g.phantom).map(g => [g.name, g.lanes.length])));
+    folded = new Set(d3.sum(nets.values()) > FOLD_OVER ? [...nets].filter(([, n]) => n >= 4).map(([name]) => name) : []);
+    current = {ts, slots};
+    paint();
   });
 }
 
 pick();
-d3.select("#metric").on("change", () => load(d3.select("#case").property("value")));
+d3.select("#metric").on("change", paint);
+// The charts are drawn at the width of their column, so draw them again when the window changes size.
+let resizing;
+d3.select(window).on("resize.paint", () => { clearTimeout(resizing); resizing = setTimeout(paint, 150); });
 fetch("/api/cases").then(r => r.json()).then(names => d3.select("#case").on("change", e => load(e.target.value))
   .selectAll("option").data(["", ...names]).join("option").attr("value", d => d).text(d => d || "choose case"));
 </script>
