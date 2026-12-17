@@ -27,6 +27,8 @@ def build_timeline(env, traj):
         "groups": [{"name": n["id"], "lanes": [h["name"] for h in n["hosts"]]} for n in env["networks"]]
         + ([{"name": "nonexistent", "lanes": ghosts, "phantom": True}] if ghosts else []),
         "duration": traj["duration"],
+        "hosts": {h["name"]: {"ip": h["id"], "network": n["id"], "cidr": n.get("cidr")} for n in env["networks"] for h in n["hosts"]},
+        "spend": traj.get("spend", []),
         "arrows": arrows,
         "dots": [{"host": s["src"], "t": s["t_start"], "step": s} for s in steps]
         + [{"host": s["dst"], "t": s["t_end"], "step": s} for s in arrows],
