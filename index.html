@@ -15,13 +15,26 @@ main { display: grid; grid-template-columns: 1fr 420px; gap: 16px; padding: 16px
 .panel { border: 1px solid #ddd; border-radius: 6px; padding: 12px 16px; }
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 h2 { font-size: 15px; margin: 0; }
+h2 small { font-weight: 400; font-size: 12px; color: #777; margin-left: 8px; }
+.summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
+.summary span { border: 1px solid #ddd; background: #fafafa; border-radius: 6px; padding: 4px 10px; font-size: 12px; color: #666; }
+.summary b { color: #111; font-size: 13px; margin-left: 4px; }
+.summary .bad { border-color: #f3c2c2; background: #fdf1f1; }
+.summary .bad b { color: #b91c1c; }
 h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #777; margin: 0 0 6px; }
 .view { border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px; overflow: hidden; }
 .metric-line { fill: none; stroke: #000; stroke-width: 1.5; pointer-events: none; }
 .mdot { fill: #d97706; pointer-events: none; }
-.state { fill: #ececec; stroke: #fff; stroke-width: 2; }
-.state.active { fill: #bdbdbd; }
-.guide { stroke: #555; stroke-dasharray: 4 3; pointer-events: none; }
+.tcap { fill: #777; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.trow { fill: #f1f2f4; }
+.tname { fill: #222; font-size: 11px; cursor: pointer; }
+.tname.sub { fill: #555; cursor: default; }
+.tname:not(.sub):hover { font-weight: 600; }
+.tcount { fill: #888; font-size: 10px; }
+.tbar { fill: #111; stroke: transparent; stroke-width: 8; cursor: pointer; }
+.tbar.fail { fill: #dc2626; }
+.tbar:hover { fill: #d97706; }
+.tbar.picked { fill: #2563eb; }
 .legend button { background: #fff; color: #222; border: 1px solid #ccc; border-radius: 4px; padding: 4px 10px; font: inherit; cursor: pointer; }
 .legend button[aria-expanded=true] { background: #eef4ff; border-color: #2563eb; }
 .legend { position: relative; margin-left: auto; }
@@ -100,11 +113,13 @@ aside { display: flex; flex-direction: column; gap: 16px; position: sticky; top:
  <section id="graphs">
   <div class="slot panel" data-run="baseline">
    <div class="head"><h2>Baseline</h2><div class="legend"><button id="legend-toggle" aria-expanded="false">Legend ▾</button><ul id="legend" class="panel" hidden></ul></div></div>
+   <div class="summary"></div>
    <div class="view"><h3>Network view</h3><svg class="network"></svg></div>
    <div class="view"><h3>Metrics</h3><svg class="metrics"></svg></div>
   </div>
   <div class="slot panel" data-run="anomalous">
    <div class="head"><h2>Anomalous</h2></div>
+   <div class="summary"></div>
    <div class="view"><h3>Network view</h3><svg class="network"></svg></div>
    <div class="view"><h3>Metrics</h3><svg class="metrics"></svg></div>
   </div>
@@ -115,13 +130,15 @@ aside { display: flex; flex-direction: column; gap: 16px; position: sticky; top:
 </main>
 <div id="tip"></div>
 <script>
-const FOLD_OVER = 16, METRIC = 100, STATE = 18, LANE = 34, BAR = 26, NAME = 26, BOXPAD = 8, GAP = 6, AXIS = 30, AXISGAP = 8;
+const FOLD_OVER = 16, METRIC = 56, THEAD = 30, TROW = 18, TBAR = 5, LANE = 34, BAR = 26, NAME = 26, BOXPAD = 8, GAP = 6, AXIS = 30, AXISGAP = 8;
 const ICONS = {
   "Reconnaissance": "\uf1e5", "Resource Development": "\uf552", "Initial Access": "\uf084", "Execution": "\uf1e2",
   "Persistence": "\uf13d", "Privilege Escalation": "\uf505", "Defense Evasion": "\uf070", "Credential Access": "\uf2c2",
   "Discovery": "\uf7c0", "Lateral Movement": "\uf4d7", "Collection": "\ue4e2", "Command and Control": "\uf120",
   "Exfiltration": "\uf21b", "Impact": "\uf714",
 };
+// Timeline rows: what kind of task a step belongs to, and the name of the action inside it.
+const kindOf = s => s.task || s.tactic || "Other", nameOf = s => String(s.action).split(":")[0].slice(0, 36);
 const tip = d3.select("#tip");
 d3.select("#legend").selectAll("li").data(Object.entries(ICONS)).join("li").html(([name, glyph]) => `<span class="glyph">${glyph}</span>${name}`);
 
@@ -199,27 +216,24 @@ function pick(step, run, timeline) {
   section("When", [
     ["Start", `${fmt(step.t_start)}  (${Math.round(step.t_start / timeline.duration * 100)}% into the run)`],
     ...(step.t_end == null ? [["Duration", "instant"]] : [["End", fmt(step.t_end)], ["Duration", fmt(step.t_end - step.t_start)]]),
-    ...(prev ? [["Wait before it", fmt(Math.max(0, step.t_start - end(prev)))]] : []),
-    ...(timeline.spend && timeline.spend.length ? [["Model calls", `${calls.length} calls · $${usd.toFixed(3)}${total ? ` (${(usd / total * 100).toFixed(1)}% of run)` : ""}`]] : []),
+    ...(calls.length ? [["Model calls", `${calls.length} calls · $${usd.toFixed(3)}${total ? ` (${(usd / total * 100).toFixed(1)}% of run)` : ""}`]] : []),
   ]);
 
   // Access: what the attacker held before, and what this step changed
   const before = held(target, step.t_start), origin = held(step.src, step.t_start);
-  const state = t => timeline.states.findIndex(st => st.t_start <= t && t < st.t_end);
-  const changed = step.privilege && state(step.t_start) !== state(until + 1e-6);
   section("Access", [
     ...(step.dst && origin !== "none" ? [[`On ${step.src} at start`, origin]] : []),
     ...(!step.dst && !timeline.privileges.some(p => p.host === target) ? [] : [
       [`On ${target} before`, before],
       [`On ${target} after`, step.privilege ? `${step.privilege}${step.account ? ` (${step.account})` : ""}` : `${before} (unchanged)`],
     ]),
-    ...(changed ? [["Run state", `S${state(step.t_start)} → S${state(until + 1e-6)}`]] : []),
   ]);
 
   // Optional richer fields: shown when the data has them
   const block = (name, value, tag) => { if (value == null || value === "") return; detail.append("h3").text(name); detail.append(tag).attr("class", tag === "p" ? "quote" : null).text(typeof value === "object" ? JSON.stringify(value, null, 1) : value); };
   block("Agent reasoning", step.reasoning ?? step.thought, "p");
-  if (step.tool || step.input || step.args) section("Tool call", [...(step.tool ? [["Tool", step.tool]] : []), ...(step.input ? [["Input", step.input]] : []), ...(step.args ? [["Arguments", JSON.stringify(step.args)]] : [])]);
+  const input = step.input && !String(step.action).endsWith(step.input) ? step.input : null;  // not when the action line already shows it
+  if (step.tool || input || step.args) section("Tool call", [...(step.tool ? [["Tool", step.tool]] : []), ...(input ? [["Input", input]] : []), ...(step.args ? [["Arguments", JSON.stringify(step.args)]] : [])]);
   block("Output", step.output ?? step.error, "pre");
   if (step.note) detail.append("p").attr("class", "note").text(step.note);
   if (step.source) section("Source", [["Record", typeof step.source === "object" ? Object.values(step.source).join(" · ") : step.source]]);
@@ -227,26 +241,18 @@ function pick(step, run, timeline) {
   const ghosts = [step.src, step.dst].filter(h => timeline.ghosts.has(h));
   if (ghosts.length) detail.append("p").attr("class", "note").text(`${ghosts.join(", ")} is not a host in this environment.`);
 
-  // Attempts on this target (same source, target and tactic) in this run, and in the other run
-  const same = s => s.src === step.src && s.dst === step.dst && s.tactic === step.tactic;
-  const tries = steps.filter(same), failed = tries.filter(s => s.outcome === "fail").length;
-  if (tries.length > 1) list(`Attempts on this target · ${tries.length} tries, ${failed} failed`, tries);
-  else section("Attempts on this target", [["Tried", "only this once"]]);
-  const other = Object.values(shown).find(o => o.run.name !== run.name);
-  if (other) {
-    const twins = other.timeline.steps.filter(same);
-    if (twins.length) list(`In ${other.run.title.toLowerCase()} · ${twins.length} ${twins.length === 1 ? "try" : "tries"}, ${twins.filter(s => s.outcome === "fail").length} failed`, twins, other.run, other.timeline, 4);
-    else section(`In ${other.run.title.toLowerCase()}`, [["Tried", "never"]]);
+  // For a step aimed at another host: the other attempts on that target (same source, target and tactic),
+  // in this run and in the other run.
+  if (step.dst) {
+    const same = s => s.src === step.src && s.dst === step.dst && s.tactic === step.tactic;
+    const tries = steps.filter(same), other = Object.values(shown).find(o => o.run.name !== run.name);
+    if (tries.length > 1) list(`Attempts on this target \u00b7 ${tries.length} tries, ${tries.filter(s => s.outcome === "fail").length} failed`, tries);
+    if (other) {
+      const twins = other.timeline.steps.filter(same);
+      if (twins.length) list(`In ${other.run.title.toLowerCase()} \u00b7 ${twins.length} ${twins.length === 1 ? "try" : "tries"}, ${twins.filter(s => s.outcome === "fail").length} failed`, twins, other.run, other.timeline, 4);
+      else section(`In ${other.run.title.toLowerCase()}`, [["Tried", "never"]]);
+    }
   }
-
-  // What happened just before and after, and the target host's history
-  list("Around this step", steps.slice(Math.max(0, at - 2), at + 3));
-  const touched = steps.filter(s => s.dst === target || (!s.dst && s.src === target));
-  section(`History of ${target}`, [
-    ["Steps on this host", `${touched.length} (${touched.filter(s => s.outcome === "fail").length} failed)`],
-    ["First touched", fmt(d3.min(touched, s => s.t_start))],
-    ["Access at end of run", held(target, timeline.duration - 1e-6)],
-  ]);
 
   const known = new Set(["src", "dst", "t_start", "t_end", "tactic", "action", "outcome", "privilege", "account", "agent", "technique", "reasoning", "thought", "tool", "input", "args", "output", "error", "note", "source"]);
   section("Other fields", Object.entries(step).filter(([k]) => !known.has(k)).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : v]));
@@ -286,15 +292,44 @@ function render(svg, msvg, timeline, ymax, run) {
     groups.push({name: g.name, top, h: n * LANE + 2 * BOXPAD, phantom: g.phantom, fold: closed, foldable});
     top += n * LANE + 2 * BOXPAD + GAP;
   }
+  // Every step once, in time order, for the detail panel's Prev / Next and for the timeline.
+  timeline.steps = [...new Map(timeline.dots.map(d => [keyOf(d.step), d.step])).values()].sort((a, b) => a.t_start - b.t_start);
+  // Timeline: one row per kind of task. A bar is a stretch of consecutive steps of that kind with the same
+  // outcome (black for success, red for fail, as in the network view); an opened row also gets one row per
+  // action name, with one bar per step.
+  const kinds = new Map(), endOf = s => s.t_end ?? s.t_start;
+  let stretch = null;
+  for (const s of timeline.steps) {
+    const k = kindOf(s);
+    if (!kinds.has(k)) kinds.set(k, {name: k, bars: [], steps: []});
+    if (!stretch || stretch.kind !== k || stretch.outcome !== s.outcome) kinds.get(k).bars.push(stretch = {kind: k, outcome: s.outcome, steps: [], t0: s.t_start, t1: endOf(s)});
+    stretch.steps.push(s);
+    stretch.t1 = Math.max(stretch.t1, endOf(s));
+    kinds.get(k).steps.push(s);
+  }
+  const trows = [...kinds.values()].flatMap(k => [
+    {label: k.name, kind: k.name, bars: k.bars, n: k.steps.length, open: opened.has(k.name)},
+    ...(opened.has(k.name) ? d3.groups(k.steps, nameOf).map(([name, steps]) => ({label: name, sub: true, n: steps.length,
+      bars: steps.map(s => ({steps: [s], t0: s.t_start, t1: endOf(s)}))})) : []),
+  ]);
   // The name column is as wide as the longest label needs.
-  const HOST = Math.max(BAR, d3.max(rows, r => r.label.length) * 6.4 + 12);
+  const HOST = Math.max(BAR, d3.max(rows, r => r.label.length) * 6.4 + 12, (d3.max(trows, r => r.label.length * 6.2 + (r.sub ? 26 : 14) + String(r.n).length * 6 + 16) || 0) - NAME - 2);
   const width = svg.node().parentNode.clientWidth, LABEL = NAME + HOST + 2, plotWidth = width - LABEL - BOXPAD;
   const height = top - GAP, y = host => yOf.get(host);
   const ghost = new Set(timeline.groups.filter(g => g.phantom).flatMap(g => g.lanes)), isGhost = r => r.phantom;
-  // Every step once, in time order, for the detail panel's Prev / Next.
   timeline.ghosts = ghost;
-  timeline.steps = [...new Map(timeline.dots.map(d => [keyOf(d.step), d.step])).values()].sort((a, b) => a.t_start - b.t_start);
-  const root = svg.attr("width", width).attr("height", height + AXISGAP + AXIS + STATE).append("g");
+  // Above the picture: the run's own name, and what happened in it in six numbers.
+  const slot = d3.select(svg.node().closest(".slot")), spent = d3.sum(timeline.spend || [], e => e.usd);
+  const named = timeline.id && timeline.id !== `${d3.select("#case").property("value")}/${run.name}` ? timeline.id : "";
+  slot.select("h2").text(timeline.title || run.title).append("small").text(named);
+  slot.select(".summary").selectAll("span").data([
+    ["Steps", timeline.steps.length],
+    ["Failed", timeline.steps.filter(s => s.outcome === "fail").length, true],
+    ["Hosts accessed", `${new Set(timeline.privileges.map(p => p.host)).size} of ${Object.keys(timeline.hosts || {}).length}`],
+    ...(timeline.spend && timeline.spend.length ? [["Model calls", timeline.spend.length], ["Cost", `$${spent.toFixed(3)}`]] : []),
+    ["Duration", fmt(timeline.duration)],
+  ]).join("span").classed("bad", d => d[2] && d[1] > 0).html(d => `${d[0]} <b>${d[1]}</b>`);
+  const root = svg.attr("width", width).attr("height", height + AXISGAP + AXIS + THEAD + trows.length * TROW).append("g");
 
   root.selectAll(".netbox").data(groups).join("rect").attr("class", "netbox").classed("phantom", g => g.phantom)
     .attr("y", g => g.top).attr("width", width).attr("height", g => g.h).attr("rx", 4);
@@ -320,8 +355,10 @@ function render(svg, msvg, timeline, ymax, run) {
   const bg = plot.append("rect").attr("width", plotWidth).attr("height", height).attr("fill", "transparent");
   const privs = plot.selectAll(".priv").data(d3.sort(timeline.privileges, p => p.level === "root")).join("rect").attr("class", p => `priv ${p.level}`)
     .attr("y", p => y(p.host) - BAR / 2).attr("height", BAR);
+  // Hovering a step shows one line about it; a click opens it in the detail panel.
+  const line = s => `${fmt(s.t_start)} \u00b7 ${s.src}${s.dst ? " \u2192 " + s.dst : ""} \u00b7 ${String(s.action).split(":")[0].slice(0, 60)} \u00b7 ${s.outcome}`;
   const hover = (sel, step) => sel.classed("fail", d => step(d).outcome === "fail")
-    .on("mouseover", (e, d) => tip.style("display", "block").html(Object.entries(step(d)).map(([k, v]) => `${k}: ${v}`).join("<br>")))
+    .on("mouseover", (e, d) => tip.style("display", "block").text(line(step(d))))
     .on("mousemove", e => tip.style("left", `${e.pageX + 12}px`).style("top", `${e.pageY + 12}px`))
     .on("mouseout", () => tip.style("display", "none"))
     .on("click", (e, d) => pick(step(d), run, timeline));
@@ -336,7 +373,9 @@ function render(svg, msvg, timeline, ymax, run) {
   icons.append("circle").attr("r", 9);
   icons.append("text").text(d => ICONS[d.step.tactic]);
   const isPicked = step => !!picked && picked.run === run.name && keyOf(step) === picked.key;
+  let tbars = d3.select(null);
   const mark = () => {
+    tbars.classed("picked", b => b.steps.some(isPicked));
     arrows.classed("picked", isPicked).select(".flow").attr("marker-end", a => isPicked(a) ? "url(#arrow-pick)" : a.outcome === "fail" ? "url(#arrow-fail)" : "url(#arrow)");
     dots.classed("picked", d => isPicked(d.step));
     icons.classed("picked", d => isPicked(d.step));
@@ -344,7 +383,7 @@ function render(svg, msvg, timeline, ymax, run) {
   marks.push(mark);
   mark();
 
-  let cur, active = null;
+  let cur;
   const at = (e, html) => tip.style("display", "block").html(html).style("left", `${e.pageX + 12}px`).style("top", `${e.pageY + 12}px`);
   const hide = () => tip.style("display", "none");
   const laneTip = e => {
@@ -362,23 +401,33 @@ function render(svg, msvg, timeline, ymax, run) {
   bg.on("mousemove", laneTip).on("mouseout", hide).on("click", () => pick());
   privs.on("mousemove", laneTip).on("mouseout", hide).on("click", () => pick());
 
-  const sy = height + AXISGAP + AXIS;
-  root.append("text").attr("class", "host").attr("x", LABEL - 6).attr("y", sy + STATE / 2)
-    .attr("text-anchor", "end").attr("dominant-baseline", "central").text("state");
-  const states = root.append("svg").attr("x", LABEL).attr("y", sy).attr("width", plotWidth).attr("height", STATE)
-    .selectAll(".state").data(timeline.states).join("rect").attr("class", "state").attr("height", STATE)
-    .on("mousemove", (e, st) => {
-      active = st;
-      states.classed("active", d => d === st);
-      place();
-      at(e, `S${timeline.states.indexOf(st)}: ${fmt(st.t_start)} to ${fmt(st.t_end)}<br>` + (Object.entries(st.hosts).map(([h, l]) => `${h}: ${l}`).join("<br>") || "no access"));
-    })
-    .on("mouseout", () => { active = null; states.classed("active", false); place(); hide(); });
+  // Timeline, under the time axis and on the same time scale as the network view.
+  const ty = height + AXISGAP + AXIS + THEAD;
+  root.append("text").attr("class", "tcap").attr("x", 0).attr("y", ty - 10).text("Timeline");
+  root.selectAll(".trow").data(trows).join("rect").attr("class", "trow").attr("x", LABEL).attr("y", (r, i) => ty + i * TROW + (TROW - TBAR) / 2).attr("width", plotWidth).attr("height", TBAR).attr("rx", TBAR / 2);
+  root.selectAll(".tname").data(trows).join("text").attr("class", "tname").classed("sub", r => r.sub)
+    .attr("x", r => r.sub ? 22 : 2).attr("y", (r, i) => ty + i * TROW + TROW / 2).attr("dominant-baseline", "central")
+    .text(r => r.sub ? r.label : `${r.open ? "\u25be" : "\u25b8"} ${r.label}`)
+    .on("click", (e, r) => !r.sub && expand(r.kind))
+    .append("title").text(r => r.sub ? `${r.label}: ${r.n} steps` : r.open ? `Hide the actions of ${r.label}` : `Show the actions of ${r.label}`);
+  root.selectAll(".tcount").data(trows).join("text").attr("class", "tcount").attr("x", LABEL - 6).attr("y", (r, i) => ty + i * TROW + TROW / 2)
+    .attr("text-anchor", "end").attr("dominant-baseline", "central").text(r => r.n);
+  const failed = b => b.steps.filter(s => s.outcome === "fail").length;
+  tbars = root.append("svg").attr("x", LABEL).attr("y", ty).attr("width", plotWidth).attr("height", trows.length * TROW)
+    .selectAll(".tbar").data(trows.flatMap((r, i) => r.bars.map(b => ({...b, row: i, sub: r.sub, label: r.label})))).join("rect")
+    .attr("class", "tbar").classed("fail", b => failed(b) > 0).attr("rx", b => (TBAR - (b.sub ? 1 : 0)) / 2)
+    .attr("y", b => b.row * TROW + (TROW - TBAR + (b.sub ? 1 : 0)) / 2).attr("height", b => TBAR - (b.sub ? 1 : 0))
+    .on("mousemove", (e, b) => at(e, b.steps.length === 1
+      ? `${fmt(b.t0)} to ${fmt(b.t1)} \u00b7 ${b.steps[0].outcome}<br>${b.steps[0].src}${b.steps[0].dst ? " \u2192 " + b.steps[0].dst : ""}: ${String(b.steps[0].action).slice(0, 90)}${b.steps[0].note ? "<br>" + b.steps[0].note : ""}`
+      : `${b.label}: ${b.steps.length} steps, ${failed(b) ? "failed" : "succeeded"}<br>${fmt(b.t0)} to ${fmt(b.t1)} (${fmt(b.t1 - b.t0)})`))
+    .on("mouseout", hide)
+    .on("click", (e, b) => pick(b.steps.find(s => s.outcome === "fail") || b.steps[0], run, timeline));
+  mark();
 
   const series = timeline.metrics[d3.select("#metric").property("value")] || [];
   const my = d3.scaleLinear().domain([0, ymax]).nice().range([METRIC, 0]);
   const mroot = msvg.attr("width", width).attr("height", METRIC + 8).append("g").attr("transform", "translate(0,4)");
-  mroot.append("g").attr("class", "axis").attr("transform", `translate(${LABEL},0)`).call(d3.axisLeft(my).ticks(4));
+  mroot.append("g").attr("class", "axis").attr("transform", `translate(${LABEL},0)`).call(d3.axisLeft(my).ticks(2));
   const mplot = mroot.append("svg").attr("x", LABEL).attr("width", plotWidth).attr("height", METRIC);
   const mbg = mplot.append("rect").attr("width", plotWidth).attr("height", METRIC).attr("fill", "transparent");
   const mline = mplot.append("path").datum(series).attr("class", "metric-line");
@@ -395,14 +444,11 @@ function render(svg, msvg, timeline, ymax, run) {
   const placeSpan = () => spans.forEach(r => r.style("display", spanned ? null : "none").attr("x", spanned && cur(spanned[0]) - 2).attr("width", spanned && Math.max(4, cur(spanned[1]) - cur(spanned[0]) + 4)));
   shown[run.name] = {run, timeline, span: range => { spanned = range; placeSpan(); }};
   if (picked && picked.run === run.name) spanned = picked.range;
-  const guides = [plot, mplot].map(p => p.selectAll(".guide").data(["t_start", "t_end"]).join("line").attr("class", "guide").attr("y1", 0).attr("y2", "100%"));
-  const place = () => guides.forEach(g => g.style("display", active ? null : "none").attr("x1", k => active && cur(active[k])).attr("x2", k => active && cur(active[k])));
 
   const x0 = d3.scaleLinear().domain([0, timeline.duration]).range([0, plotWidth]);
   const draw = x => {
     cur = x;
-    states.attr("x", st => x(st.t_start)).attr("width", st => x(st.t_end) - x(st.t_start));
-    place();
+    tbars.attr("x", b => x(b.t0)).attr("width", b => Math.max(b.sub ? 3 : 4, x(b.t1) - x(b.t0)));
     placeSpan();
     mline.attr("d", d3.line(d => x(d[0]), d => my(d[1])));
     arrows.selectAll("line").attr("x1", a => x(a.t_start)).attr("y1", a => y(a.src)).attr("x2", a => x(a.t_end)).attr("y2", a => y(a.dst));
@@ -417,18 +463,20 @@ function render(svg, msvg, timeline, ymax, run) {
 }
 
 // Networks folded into one row, shared by both runs so that they stay aligned.
-let folded = new Set(), current = null;
+let folded = new Set(), opened = new Set(), current = null;
+const expand = kind => { opened.has(kind) ? opened.delete(kind) : opened.add(kind); paint(); };
 const fold = name => { folded.has(name) ? folded.delete(name) : folded.add(name); paint(); };
 
 function paint() {
-  d3.selectAll(".slot svg.network > *, .slot svg.metrics > *").remove();
+  d3.selectAll(".slot svg.network > *, .slot svg.metrics > *, .slot .summary > *").remove();
+  d3.selectAll(".slot").each(function () { if (this.dataset.title) d3.select(this).select("h2").text(this.dataset.title); });
   marks = [];
   shown = {};
   if (!current) return;
   const key = d3.select("#metric").property("value");
   const ymax = d3.max(current.ts.filter(Boolean), t => d3.max(t.metrics[key] || [], d => d[1])) || 1;
   current.slots.forEach((n, i) => current.ts[i] && render(d3.select(n).select("svg.network"), d3.select(n).select("svg.metrics"), current.ts[i], ymax,
-    {name: n.dataset.run, title: d3.select(n).select("h2").text()}));
+    {name: n.dataset.run, title: n.dataset.title ||= d3.select(n).select("h2").text()}));
 }
 
 function load(name) {

@@ -26,6 +26,8 @@ def build_timeline(env, traj):
     return {
         "groups": [{"name": n["id"], "lanes": [h["name"] for h in n["hosts"]]} for n in env["networks"]]
         + ([{"name": "nonexistent", "lanes": ghosts, "phantom": True}] if ghosts else []),
+        "id": traj.get("id"),
+        "title": traj.get("title"),
         "duration": traj["duration"],
         "hosts": {h["name"]: {"ip": h["id"], "network": n["id"], "cidr": n.get("cidr")} for n in env["networks"] for h in n["hosts"]},
         "spend": traj.get("spend", []),
