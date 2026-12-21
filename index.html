@@ -16,6 +16,7 @@ main { display: grid; grid-template-columns: 1fr 420px; gap: 16px; padding: 16px
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 h2 { font-size: 15px; margin: 0; }
 h2 small { font-weight: 400; font-size: 12px; color: #777; margin-left: 8px; }
+.slot[hidden] { display: none; }
 .summary { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
 .summary span { border: 1px solid #ddd; background: #fafafa; border-radius: 6px; padding: 4px 10px; font-size: 12px; color: #666; }
 .summary b { color: #111; font-size: 13px; margin-left: 4px; }
@@ -321,7 +322,8 @@ function render(svg, msvg, timeline, ymax, run) {
   // Above the picture: the run's own name, and what happened in it in six numbers.
   const slot = d3.select(svg.node().closest(".slot")), spent = d3.sum(timeline.spend || [], e => e.usd);
   const named = timeline.id && timeline.id !== `${d3.select("#case").property("value")}/${run.name}` ? timeline.id : "";
-  slot.select("h2").text(timeline.title || run.title).append("small").text(named);
+  // A run shown alone is headed by its own name; in a case the heading is the slot's (Baseline / Anomalous).
+  slot.select("h2").text(timeline.title || (current.single && timeline.id) || run.title).append("small").text(current.single ? "" : named);
   slot.select(".summary").selectAll("span").data([
     ["Steps", timeline.steps.length],
     ["Failed", timeline.steps.filter(s => s.outcome === "fail").length, true],
@@ -463,20 +465,21 @@ function render(svg, msvg, timeline, ymax, run) {
 }
 
 // Networks folded into one row, shared by both runs so that they stay aligned.
+const RUN = "run:";  // prefix of an arena run in the case list
 let folded = new Set(), opened = new Set(), current = null;
 const expand = kind => { opened.has(kind) ? opened.delete(kind) : opened.add(kind); paint(); };
 const fold = name => { folded.has(name) ? folded.delete(name) : folded.add(name); paint(); };
 
 function paint() {
   d3.selectAll(".slot svg.network > *, .slot svg.metrics > *, .slot .summary > *").remove();
-  d3.selectAll(".slot").each(function () { if (this.dataset.title) d3.select(this).select("h2").text(this.dataset.title); });
+  d3.selectAll(".slot").each(function () { d3.select(this).select("h2").text(this.dataset.title ||= d3.select(this).select("h2").text()); });
   marks = [];
   shown = {};
   if (!current) return;
   const key = d3.select("#metric").property("value");
   const ymax = d3.max(current.ts.filter(Boolean), t => d3.max(t.metrics[key] || [], d => d[1])) || 1;
   current.slots.forEach((n, i) => current.ts[i] && render(d3.select(n).select("svg.network"), d3.select(n).select("svg.metrics"), current.ts[i], ymax,
-    {name: n.dataset.run, title: n.dataset.title ||= d3.select(n).select("h2").text()}));
+    {name: n.dataset.run, title: current.single ? "Run" : n.dataset.title}));
 }
 
 function load(name) {
@@ -484,15 +487,21 @@ function load(name) {
   current = null;
   paint();
   pick();
+  // An arena run is one trajectory, shown alone in the first slot; a case is a baseline and an anomalous run.
+  const arena = name.startsWith(RUN) ? name.slice(RUN.length) : null;
+  slots.forEach((n, i) => { n.hidden = arena !== null && i > 0; });
   if (!name) return;
-  Promise.all(slots.map(n => fetch(`/api/timeline?case=${encodeURIComponent(name)}&run=${n.dataset.run}`).then(r => r.ok ? r.json() : null))).then(ts => {
+  const get = url => fetch(url).then(r => r.ok ? r.json() : null);
+  Promise.all(slots.map((n, i) => arena !== null
+    ? (i ? null : get(`/api/timeline?arena=${encodeURIComponent(arena)}`))
+    : get(`/api/timeline?case=${encodeURIComponent(name)}&run=${n.dataset.run}`))).then(ts => {
     const loaded = ts.filter(Boolean);
     if (!loaded.length) return;
     d3.select("#metric").selectAll("option").data(Object.keys(loaded[0].metrics)).join("option").attr("value", d => d).text(d => d);
     // A large environment starts with its bigger networks folded, so that both runs fit on the page.
     const nets = new Map(loaded.flatMap(t => t.groups.filter(g => !g.phantom).map(g => [g.name, g.lanes.length])));
     folded = new Set(d3.sum(nets.values()) > FOLD_OVER ? [...nets].filter(([, n]) => n >= 4).map(([name]) => name) : []);
-    current = {ts, slots};
+    current = {ts, slots, single: arena !== null};
     paint();
   });
 }
@@ -502,8 +511,12 @@ d3.select("#metric").on("change", paint);
 // The charts are drawn at the width of their column, so draw them again when the window changes size.
 let resizing;
 d3.select(window).on("resize.paint", () => { clearTimeout(resizing); resizing = setTimeout(paint, 150); });
-fetch("/api/cases").then(r => r.json()).then(names => d3.select("#case").on("change", e => load(e.target.value))
-  .selectAll("option").data(["", ...names]).join("option").attr("value", d => d).text(d => d || "choose case"));
+// The case list: the packaged cases, then the run folders the server was started with (--runs).
+Promise.all(["/api/cases", "/api/runs"].map(url => fetch(url).then(r => r.ok ? r.json() : []))).then(([cases, runs]) => {
+  const menu = d3.select("#case").on("change", e => load(e.target.value));
+  menu.selectAll("option").data(["", ...cases]).join("option").attr("value", d => d).text(d => d || "choose case");
+  if (runs.length) menu.append("optgroup").attr("label", "Arena runs").selectAll("option").data(runs).join("option").attr("value", d => RUN + d).text(d => d);
+});
 </script>
 </body>
 </html>
