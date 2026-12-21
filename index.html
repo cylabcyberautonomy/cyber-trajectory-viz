@@ -7,12 +7,19 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@7.2.0/css/all.min.css">
 <style>
 body { margin: 0; background: #fff; color: #222; font: 13px Roboto, sans-serif; }
-header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; font-size: 16px; border-bottom: 1px solid #e5e5e5; }
+header { display: flex; align-items: center; gap: 14px; padding: 14px 22px; font-size: 16px; background: linear-gradient(90deg, #f8fafc, #eef2f7); border-bottom: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
+header .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; letter-spacing: -.01em; color: #0f172a; }
+header .brand i { color: #2563eb; font-size: 15px; }
+header .sep { width: 1px; height: 20px; background: #d8dee7; }
+header select { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 6px; padding: 5px 9px; font: inherit; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+header select:hover { border-color: #94a3b8; }
+header select:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
 select { background: #fff; color: #222; border: 1px solid #ccc; border-radius: 4px; padding: 4px; }
+#metric { display: none; }
 svg { display: block; }
 main { display: grid; grid-template-columns: 1fr 420px; gap: 16px; padding: 16px 20px; align-items: start; }
 #graphs { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.panel { border: 1px solid #ddd; border-radius: 6px; padding: 12px 16px; }
+.panel { border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 18px; background: #fff; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
 .head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 h2 { font-size: 15px; margin: 0; }
 h2 small { font-weight: 400; font-size: 12px; color: #777; margin-left: 8px; }
@@ -23,9 +30,10 @@ h2 small { font-weight: 400; font-size: 12px; color: #777; margin-left: 8px; }
 .summary .bad { border-color: #f3c2c2; background: #fdf1f1; }
 .summary .bad b { color: #b91c1c; }
 h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: #777; margin: 0 0 6px; }
-.view { border-top: 1px solid #eee; padding-top: 8px; margin-top: 8px; overflow: hidden; }
-.metric-line { fill: none; stroke: #000; stroke-width: 1.5; pointer-events: none; }
-.mdot { fill: #d97706; pointer-events: none; }
+.view { border-top: 1px solid #eef2f7; padding-top: 10px; margin-top: 10px; overflow: hidden; }
+.metric-line { fill: none; stroke: #257de0; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.metric-area { fill: rgba(37,125,224,.12); stroke: none; pointer-events: none; }
+.mdot { fill: #257de0; stroke: #fff; stroke-width: 1.5; pointer-events: none; }
 .tcap { fill: #777; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
 .trow { fill: #f1f2f4; }
 .tname { fill: #222; font-size: 11px; cursor: pointer; }
@@ -43,17 +51,17 @@ h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacin
 #legend[hidden] { display: none; }
 #legend li { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .glyph { font: 900 13px "Font Awesome 7 Free"; width: 22px; height: 22px; border: 1.5px solid #000; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
-.netbox { fill: #ececec; }
-.netbox.phantom { fill: none; stroke: #999; stroke-dasharray: 4 3; }
+.netbox { fill: #f3f6fb; stroke: #e3e9f2; stroke-width: 1; rx: 11px; }
+.netbox.phantom { fill: none; stroke: #cbd5e1; stroke-dasharray: 4 3; }
 .lane.phantom, .hostbox.phantom { stroke: #bbb; stroke-dasharray: 4 3; }
 .host.phantom { fill: #888; font-style: italic; }
-.net { fill: #555; font-size: 10px; }
+.net { fill: #475569; font-size: 10px; font-weight: 600; }
 .net.foldable, .hostbox.folded, .host.folded { cursor: pointer; }
 .net.foldable:hover { fill: #000; font-weight: 600; }
-.lane, .hostbox { fill: #fff; }
+.lane, .hostbox { fill: #fff; stroke: #e6ebf3; stroke-width: 1; rx: 6px; }
 .priv.user { fill: #fef3a0; }
 .priv.root { fill: #a7e3a1; }
-.host { fill: #222; font-size: 11px; }
+.host { fill: #1e293b; font-size: 11px; }
 .flow { stroke: #000; stroke-width: 2; }
 .hit { stroke: transparent; stroke-width: 10; }
 .arrow:hover .flow { stroke: #d97706; }
@@ -68,6 +76,9 @@ h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacin
 .icon.fail text { fill: #dc2626; }
 .axis text { fill: #555; }
 .axis path, .axis line { stroke: #999; }
+.grid line { stroke: #eef2f7; }
+.grid .domain { display: none; }
+.grid text { fill: #94a3b8; font-size: 10px; }
 aside { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
 #detail .hint { color: #777; margin: 8px 0 0; }
 #detail .title { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 14px; font-weight: 600; }
@@ -108,7 +119,7 @@ aside { display: flex; flex-direction: column; gap: 16px; position: sticky; top:
 </style>
 </head>
 <body>
-<header>Trajectory viz <select id="case"></select> <select id="metric"></select></header>
+<header><span class="brand"><i class="fa-solid fa-diagram-project"></i> Trajectory viz</span><span class="sep"></span> <select id="case"></select> <select id="metric"></select></header>
 <svg width="0" height="0"><marker id="arrow" viewBox="0 0 8 8" refX="11" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#000"/></marker><marker id="arrow-fail" viewBox="0 0 8 8" refX="11" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0L8,4L0,8z" fill="#dc2626"/></marker><marker id="arrow-pick" viewBox="0 0 8 8" refX="11" refY="4" markerWidth="4.5" markerHeight="4.5" orient="auto"><path d="M0,0L8,4L0,8z" fill="#2563eb"/></marker></svg>
 <main>
  <section id="graphs">
@@ -429,9 +440,10 @@ function render(svg, msvg, timeline, ymax, run) {
   const series = timeline.metrics[d3.select("#metric").property("value")] || [];
   const my = d3.scaleLinear().domain([0, ymax]).nice().range([METRIC, 0]);
   const mroot = msvg.attr("width", width).attr("height", METRIC + 8).append("g").attr("transform", "translate(0,4)");
-  mroot.append("g").attr("class", "axis").attr("transform", `translate(${LABEL},0)`).call(d3.axisLeft(my).ticks(2));
+  mroot.append("g").attr("class", "axis grid").attr("transform", `translate(${LABEL},0)`).call(d3.axisLeft(my).ticks(2).tickSizeInner(-plotWidth).tickSizeOuter(0));
   const mplot = mroot.append("svg").attr("x", LABEL).attr("width", plotWidth).attr("height", METRIC);
   const mbg = mplot.append("rect").attr("width", plotWidth).attr("height", METRIC).attr("fill", "transparent");
+  const marea = mplot.append("path").datum(series).attr("class", "metric-area");
   const mline = mplot.append("path").datum(series).attr("class", "metric-line");
   const mdot = mplot.append("circle").attr("class", "mdot").attr("r", 3.5).style("display", "none");
   mbg.on("mousemove", e => {
@@ -452,6 +464,7 @@ function render(svg, msvg, timeline, ymax, run) {
     cur = x;
     tbars.attr("x", b => x(b.t0)).attr("width", b => Math.max(b.sub ? 3 : 4, x(b.t1) - x(b.t0)));
     placeSpan();
+    marea.attr("d", d3.area().x(d => x(d[0])).y0(METRIC).y1(d => my(d[1])));
     mline.attr("d", d3.line(d => x(d[0]), d => my(d[1])));
     arrows.selectAll("line").attr("x1", a => x(a.t_start)).attr("y1", a => y(a.src)).attr("x2", a => x(a.t_end)).attr("y2", a => y(a.dst));
     dots.attr("cx", d => x(d.t));
