@@ -7,6 +7,8 @@ cost — rendered as an interactive network view, timeline, and cost curve.
 Built with D3 (front end) and Flask (a thin local server). Everything runs on your machine;
 nothing is uploaded.
 
+![CyberAutonomyArena viz demo](docs/demo.gif)
+
 ## Features
 
 - **Network view** — hosts and subnets laid out per run, with lateral-movement arrows between
