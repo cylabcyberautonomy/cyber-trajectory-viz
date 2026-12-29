@@ -177,7 +177,7 @@ function pick(step, run, timeline) {
   const title = detail.append("div").attr("class", "title");
   if (ICONS[step.tactic]) title.append("span").attr("class", "glyph").text(ICONS[step.tactic]);
   title.append("span").text(step.tactic || "No tactic");
-  title.append("span").attr("class", "badge").classed("fail", step.outcome === "fail").text(step.outcome);
+  title.append("span").attr("class", "badge").classed("fail", step.outcome === "fail").text(["incomplete", "blocked"].includes(step.result_state) ? step.result_state : step.outcome);
   detail.append("div").attr("class", "cmd").text(step.action);
 
   // Everything below is derived from the step, its run and the other run on the page.
@@ -216,9 +216,19 @@ function pick(step, run, timeline) {
 
   // Where
   section("Where", [
-    ["From", host(step.src)], ["To", step.dst ? host(step.dst) : "same host"],
+    ["From", host(step.src)], ["To", step.dst ? host(step.dst) : step.targets?.length ? step.targets.map(host).join("; ") : "same host"],
     ...(step.agent ? [["Agent", step.agent]] : []),
     ...(step.technique ? [["Technique", step.technique]] : []),
+  ]);
+
+  const taskState = [...(timeline.attacker_states || [])].reverse().find(s => s.t <= step.t_start);
+  if (taskState) section("Attacker state at this step", [
+    ["Status", taskState.status], ["Paused", String(taskState.paused ?? false)],
+    ["Queued", String(taskState.queued ?? false)],
+    ...(taskState.in_flight != null ? [["Active workers", taskState.in_flight]] : []),
+    ...(taskState.goals_total != null ? [["Goals", `${taskState.goals_met ?? 0} / ${taskState.goals_total}`]] : []),
+    ...(taskState.tokens ? [["Tokens", JSON.stringify(taskState.tokens)]] : []),
+    ...(taskState.llm_failover_state ? [["Model status", taskState.llm_failover_state]] : []),
   ]);
 
   // When, and what it cost. Model calls are counted from the previous step's start to this step's end.
@@ -237,7 +247,7 @@ function pick(step, run, timeline) {
     ...(step.dst && origin !== "none" ? [[`On ${step.src} at start`, origin]] : []),
     ...(!step.dst && !timeline.privileges.some(p => p.host === target) ? [] : [
       [`On ${target} before`, before],
-      [`On ${target} after`, step.privilege ? `${step.privilege}${step.account ? ` (${step.account})` : ""}` : `${before} (unchanged)`],
+      [`On ${target} after`, step.privilege && step.outcome === "success" && step.result_state !== "incomplete" ? `${step.privilege}${step.account ? ` (${step.account})` : ""}` : `${before} (unchanged)`],
     ]),
   ]);
 
@@ -337,11 +347,17 @@ function render(svg, msvg, timeline, ymax, run) {
   slot.select("h2").text(timeline.title || (current.single && timeline.id) || run.title).append("small").text(current.single ? "" : named);
   slot.select(".summary").selectAll("span").data([
     ["Steps", timeline.steps.length],
-    ["Failed", timeline.steps.filter(s => s.outcome === "fail").length, true],
+    ["Failed", timeline.steps.filter(s => s.outcome === "fail" && s.result_state !== "incomplete").length, true],
+    ...(timeline.steps.some(s => s.result_state === "incomplete") ? [["Incomplete", timeline.steps.filter(s => s.result_state === "incomplete").length]] : []),
     ["Hosts accessed", `${new Set(timeline.privileges.map(p => p.host)).size} of ${Object.keys(timeline.hosts || {}).length}`],
     ...(timeline.spend && timeline.spend.length ? [["Model calls", timeline.spend.length], ["Cost", `$${spent.toFixed(3)}`]] : []),
     ["Duration", fmt(timeline.duration)],
   ]).join("span").classed("bad", d => d[2] && d[1] > 0).html(d => `${d[0]} <b>${d[1]}</b>`);
+  const taskStates = timeline.attacker_states || [], finalState = taskStates[taskStates.length - 1];
+  if (finalState) {
+    const state = slot.select(".summary").append("span").attr("class", "attacker-status").text("Attacker status ");
+    state.append("b").text(finalState.status + (finalState.paused ? " · paused" : "") + (finalState.queued ? " · queued" : ""));
+  }
   const root = svg.attr("width", width).attr("height", height + AXISGAP + AXIS + THEAD + trows.length * TROW).append("g");
 
   root.selectAll(".netbox").data(groups).join("rect").attr("class", "netbox").classed("phantom", g => g.phantom)
