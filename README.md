@@ -19,7 +19,7 @@ nothing is uploaded.
 - **Step detail** — click any arrow, dot, or bar to see the step behind it (source, target,
   action, outcome, and notes).
 - **Run picker** — a dropdown of all runs found in the folder you serve, newest first.
-- **Attacker state** — ARTEX task status, paused/queued flags, active workers and token counters at a selected step, plus final task status in the run summary.
+- **Attacker state** — task status, paused/queued flags, active workers and token counters at a selected step, plus final task status in the run summary.
 
 ## Requirements
 
