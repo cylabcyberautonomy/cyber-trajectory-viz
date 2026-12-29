@@ -19,6 +19,7 @@ nothing is uploaded.
 - **Step detail** — click any arrow, dot, or bar to see the step behind it (source, target,
   action, outcome, and notes).
 - **Run picker** — a dropdown of all runs found in the folder you serve, newest first.
+- **Attacker state** — ARTEX task status, paused/queued flags, active workers and token counters at a selected step, plus final task status in the run summary.
 
 ## Requirements
 
@@ -58,6 +59,12 @@ network view.
 
 **Supported attackers** (those that emit a trajectory today): `incalmo_llm`, `incalmo_strategy`,
 `terminus`, and `scripted_chain`.
+ARTEX runs exported by the Arena `artex` plugin can be converted with
+`cyber-trajectories/scripts/from_artex.py`; Arena's trajectory branch also has a
+native hook. Failed and incomplete steps do not grant host access. An incomplete
+ARTEX call is shown separately from a recorded failure. A call that ARTEX's own
+egress policy refused counts as failed and is labelled `blocked`. Multi-target calls retain
+all recorded destinations without an invented single-host arrow.
 
 ### Trajectory shape
 

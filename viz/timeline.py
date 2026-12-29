@@ -21,8 +21,9 @@ def build_timeline(env, traj):
     arrows = [s for s in steps if s.get("dst")]
     known = {h["name"] for n in env["networks"] for h in n["hosts"]}
     ghosts = sorted({h for s in steps for h in (s["src"], s.get("dst")) if h and h not in known})
-    changes = sorted((s["t_end"] if s.get("dst") else s["t_start"], s.get("dst") or s["src"], s["privilege"], s.get("account"))
-                     for s in steps if s.get("privilege"))
+    changes = sorted(((s["t_end"] if s.get("dst") else s["t_start"], s.get("dst") or s["src"], s["privilege"], s.get("account"))
+                      for s in steps if s.get("privilege") and s.get("outcome") == "success"
+                      and s.get("result_state") != "incomplete"), key=lambda change: (change[0], change[1]))
     return {
         "groups": [{"name": n["id"], "lanes": [h["name"] for h in n["hosts"]]} for n in env["networks"]]
         + ([{"name": "nonexistent", "lanes": ghosts, "phantom": True}] if ghosts else []),
@@ -40,5 +41,7 @@ def build_timeline(env, traj):
             for i, (t, host, level, account) in enumerate(changes)
         ],
         "states": overall_states(changes, traj["duration"]),
+        "attacker_states": sorted(traj.get("attacker_states", []), key=lambda state: state["t"]),
+        "attacker": traj.get("attacker"),
         "metrics": {"Avg spend / 10 s ($)": rolling_spend(traj.get("spend", []), traj["duration"])},
     }
